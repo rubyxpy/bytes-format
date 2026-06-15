@@ -2,9 +2,10 @@
 import argparse
 import sys
 import re
+from typing import Optional, Union
 
 
-def parse_bytes(value):
+def parse_bytes(value: str) -> int:
     """Parse a byte string with units into integer bytes."""
     value = value.strip().upper()
     match = re.match(r'^([0-9.]+)\s*([KMGT]?I?B?)$', value)
@@ -30,57 +31,63 @@ def parse_bytes(value):
     return int(number * multiplier)
 
 
-def format_bytes(bytes_val, unit=None, decimal=2):
+def format_bytes(bytes_val: Union[int, str], unit: Optional[str] = None, decimal: int = 2) -> str:
     """Format bytes into human-readable string."""
     bytes_val = int(bytes_val)
     
     if unit:
         unit = unit.upper()
-        units = {'B': 1, 'KB': 1024, 'MB': 1024**2, 'GB': 1024**3, 'TB': 1024**4}
+        units = {
+            'B': 1,
+            'KB': 1024, 'K': 1024,
+            'MB': 1024**2, 'M': 1024**2,
+            'GB': 1024**3, 'G': 1024**3,
+            'TB': 1024**4, 'T': 1024**4,
+        }
         if unit in units:
-            value = bytes_val / units[unit]
-            return f"{value:.{decimal}f} {unit}"
+            divisor = units[unit]
+            result = bytes_val / divisor
+            unit_label = unit if unit in ['B', 'KB', 'MB', 'GB', 'TB'] else unit + 'B'
+            return f"{result:.{decimal}f} {unit_label}"
     
-    for unit_name, divisor in [('TB', 1024**4), ('GB', 1024**3), ('MB', 1024**2), ('KB', 1024)]:
+    # Auto-select best unit
+    units_list = [('TB', 1024**4), ('GB', 1024**3), ('MB', 1024**2), ('KB', 1024), ('B', 1)]
+    
+    for unit_name, divisor in units_list:
         if bytes_val >= divisor:
-            value = bytes_val / divisor
-            return f"{value:.{decimal}f} {unit_name}"
+            result = bytes_val / divisor
+            return f"{result:.{decimal}f} {unit_name}"
     
     return f"{bytes_val} B"
 
 
-def main():
+def main() -> int:
+    """Main CLI entry point."""
     parser = argparse.ArgumentParser(
-        description='Convert and format byte sizes',
-        formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog='Examples:\n'
-               '  bytes-format 1024          # Convert 1024 bytes\n'
-               '  bytes-format "2.5 GB"      # Parse and format\n'
-               '  bytes-format 5000000 -u MB # Convert to specific unit\n'
+        description='Format and convert byte values with units'
     )
-    parser.add_argument('value', help='Byte value with optional unit (e.g., 1024, "5 GB", "2.5MB")')
-    parser.add_argument('-u', '--unit', choices=['B', 'KB', 'MB', 'GB', 'TB'],
-                        help='Output unit (default: auto)')
-    parser.add_argument('-d', '--decimal', type=int, default=2,
-                        help='Decimal places (default: 2)')
-    parser.add_argument('-a', '--all', action='store_true',
-                        help='Show all unit conversions')
+    parser.add_argument(
+        'value',
+        help='Byte value to format (e.g., 1024, 1.5KB, 2GB)'
+    )
+    parser.add_argument(
+        '-u', '--unit',
+        help='Output unit (B, KB, MB, GB, TB)',
+        default=None
+    )
+    parser.add_argument(
+        '-d', '--decimal',
+        type=int,
+        default=2,
+        help='Number of decimal places (default: 2)'
+    )
     
     args = parser.parse_args()
     
     try:
         bytes_val = parse_bytes(args.value)
-        
-        if args.all:
-            print(f"Bytes: {bytes_val}")
-            print(f"KB: {bytes_val / 1024:.{args.decimal}f}")
-            print(f"MB: {bytes_val / (1024**2):.{args.decimal}f}")
-            print(f"GB: {bytes_val / (1024**3):.{args.decimal}f}")
-            print(f"TB: {bytes_val / (1024**4):.{args.decimal}f}")
-        else:
-            result = format_bytes(bytes_val, args.unit, args.decimal)
-            print(result)
-        
+        formatted = format_bytes(bytes_val, args.unit, args.decimal)
+        print(formatted)
         return 0
     except ValueError as e:
         print(f"Error: {e}", file=sys.stderr)
